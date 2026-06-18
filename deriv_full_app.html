@@ -1,0 +1,364 @@
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); color: var(--color-text-primary); }
+.app { min-height: 600px; }
+.nav { display: flex; gap: 2px; border-bottom: 0.5px solid var(--color-border-tertiary); padding: 0 0 0 0; margin-bottom: 0; background: var(--color-background-secondary); border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0; }
+.tab { padding: 10px 18px; font-size: 13px; cursor: pointer; border: none; background: transparent; color: var(--color-text-secondary); border-bottom: 2px solid transparent; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+.tab.active { color: var(--color-text-primary); border-bottom: 2px solid #378ADD; font-weight: 500; }
+.tab:hover:not(.active) { color: var(--color-text-primary); background: var(--color-background-primary); }
+.panel { display: none; padding: 1.25rem; }
+.panel.active { display: block; }
+.card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 1rem; }
+.metric { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 0.875rem; }
+.metric-label { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
+.metric-value { font-size: 20px; font-weight: 500; }
+.metric-value.up { color: #1D9E75; }
+.metric-value.down { color: #E24B4A; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #1D9E75; display: inline-block; margin-right: 6px; animation: pulse 2s infinite; }
+.status-dot.red { background: #E24B4A; animation: none; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 500; }
+.badge.up { background: #E1F5EE; color: #0F6E56; }
+.badge.down { background: #FCEBEB; color: #A32D2D; }
+.section-title { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+select, input { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 7px 10px; font-size: 13px; color: var(--color-text-primary); width: 100%; }
+button.primary { background: #185FA5; color: #fff; border: none; border-radius: var(--border-radius-md); padding: 9px 18px; font-size: 13px; font-weight: 500; cursor: pointer; }
+button.primary:hover { background: #0C447C; }
+button.danger { background: #E24B4A; color: #fff; border: none; border-radius: var(--border-radius-md); padding: 9px 18px; font-size: 13px; font-weight: 500; cursor: pointer; }
+button.secondary { background: transparent; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 9px 18px; font-size: 13px; cursor: pointer; color: var(--color-text-primary); }
+button.secondary:hover { background: var(--color-background-secondary); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.tick-list { max-height: 200px; overflow-y: auto; }
+.tick-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 0.5px solid var(--color-border-tertiary); font-size: 13px; }
+.log { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px; max-height: 160px; overflow-y: auto; font-size: 12px; font-family: var(--font-mono); color: var(--color-text-secondary); }
+.log-line { margin-bottom: 4px; }
+.log-line.ok { color: #1D9E75; }
+.log-line.err { color: #E24B4A; }
+.log-line.info { color: #378ADD; }
+.symbol-badge { font-size: 11px; background: var(--color-background-info, #E6F1FB); color: #185FA5; padding: 2px 8px; border-radius: 99px; }
+.contract-row { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 7px 0; border-bottom: 0.5px solid var(--color-border-tertiary); }
+</style>
+
+<h2 class="sr-only">Deriv API full-featured trading application</h2>
+
+<div class="app">
+  <div class="nav" id="nav">
+    <button class="tab active" onclick="showTab('dashboard')"><i class="ti ti-dashboard" aria-hidden="true"></i> Dashboard</button>
+    <button class="tab" onclick="showTab('account')"><i class="ti ti-user" aria-hidden="true"></i> Account</button>
+    <button class="tab" onclick="showTab('trade')"><i class="ti ti-trending-up" aria-hidden="true"></i> Trade</button>
+    <button class="tab" onclick="showTab('ticks')"><i class="ti ti-chart-line" aria-hidden="true"></i> Ticks</button>
+    <button class="tab" onclick="showTab('contracts')"><i class="ti ti-file-invoice" aria-hidden="true"></i> Contracts</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="panel active" id="tab-dashboard">
+    <div class="row">
+      <span style="font-size:15px;font-weight:500">Live Dashboard</span>
+      <span id="ws-status" style="font-size:12px;color:var(--color-text-secondary)"><span class="status-dot red" id="status-dot"></span>Connecting…</span>
+    </div>
+    <div class="metric-grid" id="dash-metrics">
+      <div class="metric"><div class="metric-label">Balance</div><div class="metric-value" id="d-balance">—</div></div>
+      <div class="metric"><div class="metric-label">Currency</div><div class="metric-value" id="d-currency">—</div></div>
+      <div class="metric"><div class="metric-label">Login ID</div><div class="metric-value" style="font-size:14px" id="d-loginid">—</div></div>
+      <div class="metric"><div class="metric-label">Account type</div><div class="metric-value" style="font-size:14px" id="d-type">—</div></div>
+    </div>
+    <div class="card">
+      <div class="section-title">Live Tick — R_100</div>
+      <div class="row">
+        <span style="font-size:28px;font-weight:500" id="dash-price">—</span>
+        <span class="badge up" id="dash-change">—</span>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-secondary)" id="dash-time">Waiting for data…</div>
+    </div>
+    <div class="log" id="dash-log"><div class="log-line info">Initialising…</div></div>
+  </div>
+
+  <!-- ACCOUNT -->
+  <div class="panel" id="tab-account">
+    <div class="card">
+      <div class="section-title">Profile</div>
+      <div id="acct-details" style="font-size:13px;color:var(--color-text-secondary)">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="section-title">Balance</div>
+      <div id="balance-details" style="font-size:13px;color:var(--color-text-secondary)">Loading…</div>
+    </div>
+  </div>
+
+  <!-- TRADE -->
+  <div class="panel" id="tab-trade">
+    <div class="card">
+      <div class="section-title">Buy a contract</div>
+      <div style="display:grid;gap:10px;margin-bottom:12px">
+        <div>
+          <label style="font-size:12px;color:var(--color-text-secondary);display:block;margin-bottom:4px">Symbol</label>
+          <select id="t-symbol">
+            <option value="R_10">Volatility 10 Index</option>
+            <option value="R_25">Volatility 25 Index</option>
+            <option value="R_50">Volatility 50 Index</option>
+            <option value="R_75">Volatility 75 Index</option>
+            <option value="R_100" selected>Volatility 100 Index</option>
+          </select>
+        </div>
+        <div class="grid2">
+          <div>
+            <label style="font-size:12px;color:var(--color-text-secondary);display:block;margin-bottom:4px">Contract type</label>
+            <select id="t-type">
+              <option value="CALL">Rise (Call)</option>
+              <option value="PUT">Fall (Put)</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--color-text-secondary);display:block;margin-bottom:4px">Duration</label>
+            <select id="t-duration">
+              <option value="1t">1 tick</option>
+              <option value="5t">5 ticks</option>
+              <option value="10t">10 ticks</option>
+              <option value="1m">1 minute</option>
+              <option value="5m">5 minutes</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:12px;color:var(--color-text-secondary);display:block;margin-bottom:4px">Stake (USD)</label>
+          <input type="number" id="t-stake" value="1" min="0.35" step="0.01" />
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <span style="font-size:13px;color:var(--color-text-secondary)">Payout (estimated)</span>
+        <span style="font-weight:500" id="t-payout">—</span>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="primary" onclick="getPrice()" style="flex:1">Get price</button>
+        <button class="danger" onclick="buyContract()" id="buy-btn" disabled style="flex:1">Buy</button>
+      </div>
+      <div style="font-size:12px;color:var(--color-text-secondary);margin-top:8px" id="t-msg"></div>
+    </div>
+  </div>
+
+  <!-- TICKS -->
+  <div class="panel" id="tab-ticks">
+    <div class="card">
+      <div class="section-title" style="margin-bottom:10px">Subscribe to ticks</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <select id="tick-symbol" style="flex:1">
+          <option value="R_10">Volatility 10</option>
+          <option value="R_25">Volatility 25</option>
+          <option value="R_50">Volatility 50</option>
+          <option value="R_75">Volatility 75</option>
+          <option value="R_100" selected>Volatility 100</option>
+          <option value="1HZ10V">Volatility 10 (1s)</option>
+          <option value="1HZ100V">Volatility 100 (1s)</option>
+        </select>
+        <button class="primary" onclick="subscribeTicks()">Subscribe</button>
+        <button class="secondary" onclick="unsubscribeTicks()">Stop</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:13px;font-weight:500" id="tick-current">—</span>
+        <span class="badge up" id="tick-dir" style="display:none">—</span>
+      </div>
+      <div class="tick-list" id="tick-list"></div>
+    </div>
+  </div>
+
+  <!-- CONTRACTS -->
+  <div class="panel" id="tab-contracts">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span class="section-title" style="margin:0">Open contracts</span>
+        <button class="secondary" style="font-size:12px;padding:5px 12px" onclick="loadContracts()"><i class="ti ti-refresh" aria-hidden="true"></i> Refresh</button>
+      </div>
+      <div id="contracts-list" style="font-size:13px;color:var(--color-text-secondary)">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TOKEN = '33AHd8gjUgryjgdaOal68';
+let ws, tickSub = null, priceProposalId = null, lastProposal = null;
+const ticks = [];
+
+function log(msg, type='') {
+  const el = document.getElementById('dash-log');
+  const d = document.createElement('div');
+  d.className = 'log-line ' + type;
+  d.textContent = new Date().toLocaleTimeString() + ' — ' + msg;
+  el.insertBefore(d, el.firstChild);
+  if (el.children.length > 50) el.removeChild(el.lastChild);
+}
+
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t => { if (t.textContent.toLowerCase().includes(name.substring(0,4))) t.classList.add('active'); });
+  if (name === 'contracts') loadContracts();
+}
+
+function connect() {
+  ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=1089');
+  ws.onopen = () => {
+    setStatus(true);
+    log('Connected to Deriv WebSocket', 'ok');
+    send({ authorize: TOKEN });
+  };
+  ws.onmessage = e => handleMsg(JSON.parse(e.data));
+  ws.onclose = () => { setStatus(false); log('Disconnected. Reconnecting…', 'err'); setTimeout(connect, 3000); };
+  ws.onerror = () => log('WebSocket error', 'err');
+}
+
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+function setStatus(ok) {
+  document.getElementById('ws-status').innerHTML = `<span class="status-dot${ok?'':' red'}" id="status-dot"></span>${ok?'Connected':'Disconnected'}`;
+}
+
+let lastDashPrice = null;
+
+function handleMsg(msg) {
+  if (msg.msg_type === 'authorize') {
+    const a = msg.authorize;
+    document.getElementById('d-balance').textContent = parseFloat(a.balance).toFixed(2);
+    document.getElementById('d-currency').textContent = a.currency;
+    document.getElementById('d-loginid').textContent = a.loginid;
+    document.getElementById('d-type').textContent = a.is_virtual ? 'Demo' : 'Real';
+    populateAccount(a);
+    log('Authorised as ' + a.loginid, 'ok');
+    send({ ticks: 'R_100', subscribe: 1 });
+    send({ balance: 1, subscribe: 1 });
+  }
+  if (msg.msg_type === 'tick') {
+    const t = msg.tick;
+    const price = parseFloat(t.quote).toFixed(4);
+    const prev = lastDashPrice;
+    lastDashPrice = parseFloat(t.quote);
+    const change = prev ? ((lastDashPrice - prev) >= 0 ? '▲' : '▼') : '—';
+    const chClass = prev ? ((lastDashPrice - prev) >= 0 ? 'up' : 'down') : 'up';
+    if (t.symbol === 'R_100') {
+      document.getElementById('dash-price').textContent = price;
+      const cb = document.getElementById('dash-change');
+      cb.textContent = change + ' ' + (prev ? Math.abs(lastDashPrice - prev).toFixed(4) : '');
+      cb.className = 'badge ' + chClass;
+      document.getElementById('dash-time').textContent = new Date(t.epoch * 1000).toLocaleTimeString();
+    }
+    if (t.symbol === document.getElementById('tick-symbol').value) {
+      document.getElementById('tick-current').textContent = parseFloat(t.quote).toFixed(4) + ' ' + t.symbol;
+      const dir = document.getElementById('tick-dir');
+      if (prev !== null) { dir.style.display='inline'; dir.textContent = change; dir.className = 'badge ' + chClass; }
+      ticks.unshift({ price: parseFloat(t.quote).toFixed(4), time: new Date(t.epoch * 1000).toLocaleTimeString(), dir: chClass });
+      if (ticks.length > 30) ticks.pop();
+      renderTicks();
+    }
+  }
+  if (msg.msg_type === 'balance') {
+    const b = msg.balance;
+    document.getElementById('d-balance').textContent = parseFloat(b.balance).toFixed(2);
+    document.getElementById('balance-details').innerHTML = `<div style="display:grid;gap:6px">
+      <div class="row"><span>Balance</span><strong>${parseFloat(b.balance).toFixed(2)} ${b.currency}</strong></div>
+      <div class="row"><span>Currency</span><strong>${b.currency}</strong></div>
+    </div>`;
+  }
+  if (msg.msg_type === 'proposal') {
+    const p = msg.proposal;
+    lastProposal = p;
+    priceProposalId = p.id;
+    document.getElementById('t-payout').textContent = parseFloat(p.payout).toFixed(2) + ' ' + (p.display_value ? '' : 'USD');
+    document.getElementById('t-msg').textContent = 'Price: ' + p.display_value + ' | Payout: ' + parseFloat(p.payout).toFixed(2);
+    document.getElementById('buy-btn').disabled = false;
+  }
+  if (msg.msg_type === 'buy') {
+    const b = msg.buy;
+    log('Contract bought! ID: ' + b.contract_id, 'ok');
+    document.getElementById('t-msg').textContent = '✓ Contract #' + b.contract_id + ' bought for ' + parseFloat(b.buy_price).toFixed(2);
+    document.getElementById('buy-btn').disabled = true;
+  }
+  if (msg.msg_type === 'portfolio') {
+    renderContracts(msg.portfolio.contracts || []);
+  }
+  if (msg.error) {
+    log('Error: ' + msg.error.message, 'err');
+    document.getElementById('t-msg').textContent = '✗ ' + msg.error.message;
+  }
+}
+
+function populateAccount(a) {
+  document.getElementById('acct-details').innerHTML = `<div style="display:grid;gap:6px">
+    <div class="row"><span>Login ID</span><strong>${a.loginid}</strong></div>
+    <div class="row"><span>Account type</span><strong>${a.is_virtual ? 'Demo' : 'Real'}</strong></div>
+    <div class="row"><span>Currency</span><strong>${a.currency}</strong></div>
+    <div class="row"><span>Scopes</span><strong>${(a.scopes||[]).join(', ')}</strong></div>
+    <div class="row"><span>Country</span><strong>${a.country || '—'}</strong></div>
+  </div>`;
+  document.getElementById('balance-details').innerHTML = `<div class="row"><span>Balance</span><strong>${parseFloat(a.balance).toFixed(2)} ${a.currency}</strong></div>`;
+}
+
+function renderTicks() {
+  const el = document.getElementById('tick-list');
+  el.innerHTML = ticks.map(t => `<div class="tick-row"><span>${t.time}</span><span style="font-weight:500">${t.price}</span><span class="badge ${t.dir}">${t.dir==='up'?'▲':'▼'}</span></div>`).join('');
+}
+
+function subscribeTicks() {
+  const sym = document.getElementById('tick-symbol').value;
+  ticks.length = 0;
+  document.getElementById('tick-current').textContent = '—';
+  if (tickSub) send({ forget: tickSub });
+  send({ ticks: sym, subscribe: 1 });
+  log('Subscribed to ' + sym, 'info');
+}
+
+function unsubscribeTicks() {
+  send({ forget_all: 'ticks' });
+  log('Unsubscribed from ticks', 'info');
+}
+
+function getPrice() {
+  const sym = document.getElementById('t-symbol').value;
+  const ctype = document.getElementById('t-type').value;
+  const dur = document.getElementById('t-duration').value;
+  const stake = parseFloat(document.getElementById('t-stake').value);
+  const isTickDur = dur.endsWith('t');
+  document.getElementById('t-msg').textContent = 'Fetching price…';
+  document.getElementById('buy-btn').disabled = true;
+  send({
+    proposal: 1,
+    amount: stake,
+    basis: 'stake',
+    contract_type: ctype,
+    currency: 'USD',
+    duration: parseInt(dur),
+    duration_unit: isTickDur ? 't' : 'm',
+    symbol: sym
+  });
+}
+
+function buyContract() {
+  if (!priceProposalId) return;
+  send({ buy: priceProposalId, price: lastProposal.ask_price });
+  document.getElementById('t-msg').textContent = 'Placing order…';
+}
+
+function loadContracts() {
+  document.getElementById('contracts-list').textContent = 'Loading…';
+  send({ portfolio: 1 });
+}
+
+function renderContracts(contracts) {
+  if (!contracts.length) {
+    document.getElementById('contracts-list').textContent = 'No open contracts.';
+    return;
+  }
+  document.getElementById('contracts-list').innerHTML = contracts.map(c => `
+    <div class="contract-row">
+      <span class="symbol-badge">${c.symbol}</span>
+      <span style="flex:1">${c.contract_type}</span>
+      <span style="color:var(--color-text-secondary)">#${c.contract_id}</span>
+      <span style="font-weight:500">${parseFloat(c.buy_price||0).toFixed(2)}</span>
+    </div>
+  `).join('');
+}
+
+connect();
+</script>
